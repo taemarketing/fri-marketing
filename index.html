@@ -267,7 +267,7 @@
   </div>
 </section>
 
-<section class="cta">
+<section class="cta" id="contact">
   <div style="max-width:700px;margin:0 auto;">
     <h2>Ready to Get on the Shelf?</h2>
     <p>Let's talk about your product and what it takes to win at Walmart and Sam's Club.</p>
@@ -339,6 +339,74 @@ function startMarquee() {
   marquee.style.animation = `marquee ${Math.round(halfW / 40)}s linear infinite`;
 }
 startMarquee();
+</script>
+<script>
+  // First-party, cookie-less analytics for the F.R.I. dashboard (see /api/track). Best-effort only.
+  (function () {
+    try {
+      var KEY = 'fri_session_id';
+      var sid = sessionStorage.getItem(KEY);
+      if (!sid) {
+        sid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(36).slice(2));
+        sessionStorage.setItem(KEY, sid);
+      }
+      var params = new URLSearchParams(location.search);
+      var loadedAt = Date.now();
+
+      function track(type, extra) {
+        try {
+          var body = JSON.stringify(Object.assign({
+            type: type,
+            path: location.pathname,
+            session_id: sid,
+            referrer: document.referrer || null,
+            utm_source: params.get('utm_source'),
+            utm_medium: params.get('utm_medium'),
+            utm_campaign: params.get('utm_campaign')
+          }, extra || {}));
+          if (navigator.sendBeacon) {
+            navigator.sendBeacon('/api/track', new Blob([body], { type: 'application/json' }));
+          } else {
+            fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true });
+          }
+        } catch (e) {}
+      }
+
+      track('page_view');
+
+      // Every contact button on the page is a mailto link, labeled by its own text
+      document.querySelectorAll('a[href^="mailto:"]').forEach(function (a) {
+        a.addEventListener('click', function () { track('cta_click', { label: a.textContent.trim() }); });
+      });
+
+      // Which sections a visitor actually reached (once each per page load)
+      if ('IntersectionObserver' in window) {
+        var seen = {};
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (en) {
+            if (en.isIntersecting && !seen[en.target.id]) {
+              seen[en.target.id] = true;
+              track('section_view', { label: en.target.id });
+              io.unobserve(en.target);
+            }
+          });
+        }, { threshold: 0.35 });
+        ['services', 'why', 'clients', 'contact'].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) io.observe(el);
+        });
+      }
+
+      var timeSent = false;
+      function sendTime() {
+        if (timeSent || document.visibilityState !== 'hidden') return;
+        timeSent = true;
+        track('time_on_page', { duration_ms: Date.now() - loadedAt });
+      }
+      document.addEventListener('visibilitychange', sendTime);
+      window.addEventListener("pagehide", function () { if (!timeSent) { timeSent = true; track("time_on_page", { duration_ms: Date.now() - loadedAt }); } });
+    } catch (e) {}
+  })();
 </script>
 <script>
   window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
